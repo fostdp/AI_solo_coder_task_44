@@ -1,0 +1,1801 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>富文本便签编辑器</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --sidebar-width: 300px;
+            --primary-color: #2563eb;
+            --hover-color: #3b82f6;
+            --bg-color: #f8fafc;
+            --sidebar-bg: #ffffff;
+            --border-color: #e2e8f0;
+            --text-primary: #1e293b;
+            --text-secondary: #64748b;
+            --danger-color: #dc2626;
+            --drag-over-color: #dbeafe;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            height: 100vh;
+            overflow: hidden;
+            background-color: var(--bg-color);
+        }
+
+        #app {
+            display: flex;
+            height: 100vh;
+        }
+
+        /* 左侧边栏 */
+        .sidebar {
+            width: var(--sidebar-width);
+            background-color: var(--sidebar-bg);
+            border-right: 1px solid var(--border-color);
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+        }
+
+        .sidebar-header {
+            padding: 16px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .sidebar-header-top {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+        }
+
+        .sidebar-header-top h1 {
+            font-size: 18px;
+            font-weight: 600;
+            color: var(--text-primary);
+            flex: 1;
+        }
+
+        .icon-btn {
+            width: 32px;
+            height: 32px;
+            border: none;
+            border-radius: 6px;
+            background-color: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            font-size: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s;
+        }
+
+        .icon-btn:hover {
+            background-color: #f1f5f9;
+            color: var(--text-primary);
+        }
+
+        .icon-btn.primary {
+            background-color: var(--primary-color);
+            color: white;
+        }
+
+        .icon-btn.primary:hover {
+            background-color: var(--hover-color);
+        }
+
+        .sidebar-header-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .action-btn-small {
+            padding: 6px 12px;
+            font-size: 13px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background: white;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .action-btn-small:hover {
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+        }
+
+        #notes-tree {
+            flex: 1;
+            overflow-y: auto;
+            padding: 8px;
+        }
+
+        /* 分组样式 */
+        .group-item {
+            margin-bottom: 4px;
+        }
+
+        .group-header {
+            display: flex;
+            align-items: center;
+            padding: 8px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            user-select: none;
+        }
+
+        .group-header:hover {
+            background-color: #f1f5f9;
+        }
+
+        .group-header.drag-over {
+            background-color: var(--drag-over-color);
+        }
+
+        .group-toggle {
+            width: 20px;
+            height: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--text-secondary);
+            margin-right: 6px;
+            flex-shrink: 0;
+        }
+
+        .group-toggle.collapsed {
+            transform: rotate(-90deg);
+        }
+
+        .group-icon {
+            margin-right: 6px;
+            color: var(--text-secondary);
+        }
+
+        .group-name {
+            flex: 1;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .group-name-input {
+            flex: 1;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-primary);
+            border: 1px solid var(--primary-color);
+            border-radius: 4px;
+            padding: 2px 6px;
+            outline: none;
+            background: white;
+            min-width: 50px;
+        }
+
+        .group-actions {
+            display: flex;
+            gap: 2px;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+
+        .group-header:hover .group-actions {
+            opacity: 1;
+        }
+
+        .group-action-btn {
+            width: 22px;
+            height: 22px;
+            border: none;
+            border-radius: 4px;
+            background: transparent;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            color: var(--text-secondary);
+            transition: all 0.2s;
+        }
+
+        .group-action-btn:hover {
+            background-color: #e2e8f0;
+            color: var(--text-primary);
+        }
+
+        .group-action-btn.delete:hover {
+            background-color: #fee2e2;
+            color: var(--danger-color);
+        }
+
+        /* 分组下的便签列表 */
+        .group-notes {
+            margin-left: 20px;
+            overflow: hidden;
+            transition: max-height 0.3s ease;
+        }
+
+        .group-notes.collapsed {
+            max-height: 0 !important;
+        }
+
+        /* 便签项 */
+        .note-item {
+            padding: 10px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            margin-bottom: 2px;
+            position: relative;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .note-item:hover {
+            background-color: #f1f5f9;
+        }
+
+        .note-item.active {
+            background-color: #dbeafe;
+        }
+
+        .note-item.dragging {
+            opacity: 0.5;
+        }
+
+        .note-drag-icon {
+            color: var(--text-secondary);
+            font-size: 12px;
+            cursor: grab;
+            flex-shrink: 0;
+        }
+
+        .note-drag-icon:active {
+            cursor: grabbing;
+        }
+
+        .note-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .note-title {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .note-title-input {
+            font-size: 13px;
+            font-weight: 500;
+            color: var(--text-primary);
+            width: 100%;
+            border: 1px solid var(--primary-color);
+            border-radius: 4px;
+            padding: 2px 6px;
+            outline: none;
+            background: white;
+        }
+
+        .note-meta {
+            font-size: 10px;
+            color: var(--text-secondary);
+            margin-top: 2px;
+        }
+
+        .note-actions {
+            display: flex;
+            gap: 2px;
+            opacity: 0;
+            transition: opacity 0.2s;
+            flex-shrink: 0;
+        }
+
+        .note-item:hover .note-actions {
+            opacity: 1;
+        }
+
+        .note-action-btn {
+            width: 20px;
+            height: 20px;
+            border: none;
+            border-radius: 4px;
+            background: transparent;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            color: var(--text-secondary);
+            transition: all 0.2s;
+        }
+
+        .note-action-btn:hover {
+            background-color: #e2e8f0;
+            color: var(--text-primary);
+        }
+
+        .note-action-btn.delete:hover {
+            background-color: #fee2e2;
+            color: var(--danger-color);
+        }
+
+        .note-action-btn.export:hover {
+            background-color: #dcfce7;
+            color: #16a34a;
+        }
+
+        /* 新建分组按钮 */
+        .new-group-btn {
+            margin: 8px;
+            padding: 10px;
+            border: 1px dashed var(--border-color);
+            border-radius: 6px;
+            background: transparent;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            color: var(--text-secondary);
+            font-size: 13px;
+            transition: all 0.2s;
+        }
+
+        .new-group-btn:hover {
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+        }
+
+        /* 空状态 */
+        .empty-tree {
+            padding: 40px 20px;
+            text-align: center;
+            color: var(--text-secondary);
+            font-size: 13px;
+        }
+
+        .empty-tree-icon {
+            font-size: 32px;
+            margin-bottom: 12px;
+        }
+
+        /* 右侧编辑区 */
+        .editor-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            background-color: white;
+        }
+
+        .editor-toolbar {
+            padding: 8px 32px;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        .toolbar-btn {
+            padding: 6px 12px;
+            font-size: 13px;
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            background: white;
+            color: var(--text-secondary);
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .toolbar-btn:hover {
+            border-color: var(--primary-color);
+            color: var(--primary-color);
+        }
+
+        .editor-header {
+            padding: 16px 32px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        #note-title {
+            width: 100%;
+            font-size: 24px;
+            font-weight: 600;
+            border: none;
+            outline: none;
+            color: var(--text-primary);
+            background: transparent;
+        }
+
+        #note-title::placeholder {
+            color: var(--text-secondary);
+        }
+
+        .editor-content {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px 32px;
+        }
+
+        #content-editor {
+            width: 100%;
+            min-height: 100%;
+            font-size: 16px;
+            line-height: 1.8;
+            color: var(--text-primary);
+            outline: none;
+            border: none;
+            background: transparent;
+        }
+
+        /* 空状态提示 */
+        #content-editor:empty:before {
+            content: attr(data-placeholder);
+            color: var(--text-secondary);
+            pointer-events: none;
+        }
+
+        /* 编辑器内容样式 */
+        #content-editor h1 {
+            font-size: 28px;
+            font-weight: 700;
+            margin: 24px 0 16px;
+            color: var(--text-primary);
+        }
+
+        #content-editor h2 {
+            font-size: 24px;
+            font-weight: 600;
+            margin: 20px 0 12px;
+            color: var(--text-primary);
+        }
+
+        #content-editor h3 {
+            font-size: 20px;
+            font-weight: 600;
+            margin: 16px 0 10px;
+            color: var(--text-primary);
+        }
+
+        #content-editor ul,
+        #content-editor ol {
+            margin: 12px 0;
+            padding-left: 28px;
+        }
+
+        #content-editor li {
+            margin: 6px 0;
+            line-height: 1.8;
+        }
+
+        #content-editor blockquote {
+            margin: 16px 0;
+            padding: 12px 20px;
+            border-left: 4px solid var(--primary-color);
+            background-color: #f8fafc;
+            color: var(--text-secondary);
+            font-style: italic;
+        }
+
+        #content-editor p {
+            margin: 8px 0;
+        }
+
+        /* 空状态 */
+        .empty-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            color: var(--text-secondary);
+        }
+
+        .empty-state-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+
+        .empty-state-text {
+            font-size: 16px;
+            margin-bottom: 20px;
+        }
+
+        .empty-state-btn {
+            padding: 10px 24px;
+            font-size: 14px;
+            border: none;
+            border-radius: 6px;
+            background-color: var(--primary-color);
+            color: white;
+            cursor: pointer;
+            transition: background-color 0.2s;
+        }
+
+        .empty-state-btn:hover {
+            background-color: var(--hover-color);
+        }
+
+        /* 提示信息 */
+        .toast {
+            position: fixed;
+            bottom: 24px;
+            left: 50%;
+            transform: translateX(-50%) translateY(100px);
+            padding: 12px 24px;
+            background-color: var(--text-primary);
+            color: white;
+            border-radius: 8px;
+            font-size: 14px;
+            opacity: 0;
+            transition: all 0.3s ease;
+            z-index: 1000;
+        }
+
+        .toast.show {
+            transform: translateX(-50%) translateY(0);
+            opacity: 1;
+        }
+
+        /* 隐藏的文件输入 */
+        #import-file {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <!-- 左侧边栏 -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-header-top">
+                    <h1>📝 便签</h1>
+                    <button class="icon-btn primary" id="new-note-btn" title="新建便签">+</button>
+                </div>
+                <div class="sidebar-header-actions">
+                    <button class="action-btn-small" id="export-all-btn">
+                        📤 导出全部
+                    </button>
+                    <button class="action-btn-small" id="import-btn">
+                        📥 导入 .md
+                    </button>
+                </div>
+            </div>
+            <div id="notes-tree"></div>
+            <button class="new-group-btn" id="new-group-btn">
+                <span>+</span>
+                <span>新建分组</span>
+            </button>
+        </div>
+
+        <!-- 右侧编辑区 -->
+        <div class="editor-area" id="editor-container">
+            <!-- 空状态或编辑内容将通过 JS 动态渲染 -->
+        </div>
+    </div>
+
+    <!-- 隐藏的文件输入 -->
+    <input type="file" id="import-file" accept=".md,.markdown">
+
+    <!-- Toast 提示 -->
+    <div class="toast" id="toast"></div>
+
+    <script>
+        // ==================== 状态管理 ====================
+        const STORAGE_KEY = 'notes-editor-data-v2';
+        const DEFAULT_GROUP_ID = 'group_default';
+
+        let state = {
+            groups: [
+                {
+                    id: DEFAULT_GROUP_ID,
+                    name: '未分组',
+                    isDefault: true,
+                    collapsed: false
+                }
+            ],
+            notes: [],
+            activeNoteId: null
+        };
+
+        // 保存到 localStorage
+        function saveToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (e) {
+                console.error('保存失败:', e);
+                showToast('保存失败，请检查存储空间');
+            }
+        }
+
+        // 从 localStorage 加载
+        function loadFromStorage() {
+            try {
+                const data = localStorage.getItem(STORAGE_KEY);
+                if (data) {
+                    const parsed = JSON.parse(data);
+                    
+                    // 确保有默认分组
+                    let groups = parsed.groups || [];
+                    const hasDefault = groups.some(g => g.id === DEFAULT_GROUP_ID);
+                    if (!hasDefault) {
+                        groups.unshift({
+                            id: DEFAULT_GROUP_ID,
+                            name: '未分组',
+                            isDefault: true,
+                            collapsed: false
+                        });
+                    }
+                    
+                    // 迁移旧数据（没有 groupId 的便签）
+                    let notes = (parsed.notes || []).map(note => ({
+                        ...note,
+                        groupId: note.groupId || DEFAULT_GROUP_ID
+                    }));
+                    
+                    // 按 updatedAt 降序排序
+                    notes.sort((a, b) => b.updatedAt - a.updatedAt);
+                    
+                    state = {
+                        groups: groups,
+                        notes: notes,
+                        activeNoteId: parsed.activeNoteId || null
+                    };
+                }
+            } catch (e) {
+                console.error('加载失败:', e);
+            }
+        }
+
+        // 生成唯一 ID
+        function generateId(prefix = 'id') {
+            return prefix + '_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+        }
+
+        // 显示提示
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+            
+            if (toastTimeout) clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.remove('show');
+            }, 2000);
+        }
+
+        // ==================== 分组管理 ====================
+
+        // 新建分组
+        function createGroup() {
+            const id = generateId('group');
+            const group = {
+                id: id,
+                name: '新分组',
+                isDefault: false,
+                collapsed: false
+            };
+            state.groups.push(group);
+            saveToStorage();
+            render();
+            
+            // 自动进入重命名模式
+            setTimeout(() => {
+                startRenameGroup(id);
+            }, 100);
+            
+            showToast('已创建新分组');
+            return group;
+        }
+
+        // 开始重命名分组
+        function startRenameGroup(groupId) {
+            const groupEl = document.querySelector(`[data-group-id="${groupId}"]`);
+            if (!groupEl) return;
+            
+            const nameEl = groupEl.querySelector('.group-name');
+            if (!nameEl || nameEl.tagName === 'INPUT') return;
+            
+            const currentName = nameEl.textContent;
+            
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.className = 'group-name-input';
+            input.value = currentName;
+            input.dataset.groupId = groupId;
+            
+            nameEl.replaceWith(input);
+            input.focus();
+            input.select();
+            
+            input.addEventListener('blur', () => finishRenameGroup(groupId, input.value));
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    finishRenameGroup(groupId, input.value);
+                } else if (e.key === 'Escape') {
+                    render();
+                }
+            });
+        }
+
+        // 完成重命名分组
+        function finishRenameGroup(groupId, newName) {
+            const group = state.groups.find(g => g.id === groupId);
+            if (!group) return;
+            
+            group.name = newName.trim() || '未命名分组';
+            saveToStorage();
+            render();
+        }
+
+        // 删除分组
+        function deleteGroup(groupId, event) {
+            if (event) event.stopPropagation();
+            
+            const group = state.groups.find(g => g.id === groupId);
+            if (!group || group.isDefault) {
+                showToast('默认分组不可删除');
+                return;
+            }
+            
+            // 将该分组下的所有便签移到默认分组
+            state.notes.forEach(note => {
+                if (note.groupId === groupId) {
+                    note.groupId = DEFAULT_GROUP_ID;
+                }
+            });
+            
+            // 删除分组
+            const index = state.groups.findIndex(g => g.id === groupId);
+            if (index > -1) {
+                state.groups.splice(index, 1);
+            }
+            
+            saveToStorage();
+            render();
+            showToast('已删除分组，便签已移至"未分组"');
+        }
+
+        // 切换分组展开/折叠
+        function toggleGroup(groupId) {
+            const group = state.groups.find(g => g.id === groupId);
+            if (!group) return;
+            
+            group.collapsed = !group.collapsed;
+            saveToStorage();
+            render();
+        }
+
+        // ==================== 便签管理 ====================
+
+        // 获取当前选中的分组ID（用于新建便签）
+        function getTargetGroupId() {
+            // 优先使用当前选中便签所在的分组
+            if (state.activeNoteId) {
+                const activeNote = state.notes.find(n => n.id === state.activeNoteId);
+                if (activeNote) {
+                    return activeNote.groupId;
+                }
+            }
+            return DEFAULT_GROUP_ID;
+        }
+
+        // 新建便签
+        function createNote(groupId = null) {
+            const targetGroupId = groupId || getTargetGroupId();
+            const id = generateId('note');
+            const note = {
+                id: id,
+                title: '无标题便签',
+                content: '',
+                updatedAt: Date.now(),
+                groupId: targetGroupId
+            };
+            state.notes.unshift(note);
+            state.activeNoteId = id;
+            saveToStorage();
+            render();
+            
+            setTimeout(() => {
+                const titleInput = document.getElementById('note-title');
+                if (titleInput) {
+                    titleInput.focus();
+                    titleInput.select();
+                }
+            }, 50);
+            
+            showToast('已创建新便签');
+            return note;
+        }
+
+        // 删除便签
+        function deleteNote(id, event) {
+            if (event) event.stopPropagation();
+            
+            const index = state.notes.findIndex(n => n.id === id);
+            if (index === -1) return;
+            
+            state.notes.splice(index, 1);
+            
+            if (state.activeNoteId === id) {
+                state.activeNoteId = state.notes.length > 0 ? state.notes[0].id : null;
+            }
+            
+            saveToStorage();
+            render();
+            showToast('已删除便签');
+        }
+
+        // 选择便签
+        function selectNote(id) {
+            state.activeNoteId = id;
+            render();
+        }
+
+        // 开始重命名便签
+        function startRenameNote(id, event) {
+            if (event) event.stopPropagation();
+            
+            selectNote(id);
+            
+            setTimeout(() => {
+                const noteItem = document.querySelector(`[data-note-id="${id}"]`);
+                if (!noteItem) return;
+                
+                const titleEl = noteItem.querySelector('.note-title');
+                if (!titleEl || titleEl.tagName === 'INPUT') return;
+                
+                const currentTitle = titleEl.textContent;
+                
+                const input = document.createElement('input');
+                input.type = 'text';
+                input.className = 'note-title-input';
+                input.value = currentTitle;
+                input.dataset.noteId = id;
+                
+                titleEl.replaceWith(input);
+                input.focus();
+                input.select();
+                
+                input.addEventListener('blur', () => finishRenameNote(id, input.value));
+                input.addEventListener('keydown', (e) => {
+                    if (e.key === 'Enter') {
+                        e.preventDefault();
+                        finishRenameNote(id, input.value);
+                    } else if (e.key === 'Escape') {
+                        render();
+                    }
+                });
+            }, 50);
+        }
+
+        // 完成重命名便签
+        function finishRenameNote(id, newTitle) {
+            const note = state.notes.find(n => n.id === id);
+            if (!note) return;
+            
+            note.title = newTitle.trim() || '无标题便签';
+            note.updatedAt = Date.now();
+            
+            saveToStorage();
+            render();
+        }
+
+        // 更新便签标题
+        function updateNoteTitle(id, title) {
+            const note = state.notes.find(n => n.id === id);
+            if (!note) return;
+            
+            const newTitle = title.trim() || '无标题便签';
+            if (note.title === newTitle) return;
+            
+            note.title = newTitle;
+            note.updatedAt = Date.now();
+            saveToStorage();
+            renderNotesTree();
+        }
+
+        // 更新便签内容
+        function updateNoteContent(id, content) {
+            const note = state.notes.find(n => n.id === id);
+            if (!note) return;
+            
+            note.content = content;
+            note.updatedAt = Date.now();
+            saveToStorage();
+        }
+
+        // 移动便签到分组
+        function moveNoteToGroup(noteId, groupId) {
+            const note = state.notes.find(n => n.id === noteId);
+            if (!note) return;
+            
+            if (note.groupId === groupId) return;
+            
+            note.groupId = groupId;
+            note.updatedAt = Date.now();
+            saveToStorage();
+            render();
+            showToast('已移动便签');
+        }
+
+        // ==================== HTML ↔ Markdown 转换 ====================
+
+        // HTML 转 Markdown
+        function htmlToMarkdown(html) {
+            if (!html) return '';
+            
+            let md = html;
+            
+            // 先处理换行
+            md = md.replace(/<br\s*\/?>/gi, '\n');
+            md = md.replace(/<\/p>/gi, '\n\n');
+            md = md.replace(/<p>/gi, '');
+            
+            // 标题
+            md = md.replace(/<h1[^>]*>([\s\S]*?)<\/h1>/gi, (match, content) => {
+                return '# ' + content.replace(/<[^>]+>/g, '').trim() + '\n\n';
+            });
+            md = md.replace(/<h2[^>]*>([\s\S]*?)<\/h2>/gi, (match, content) => {
+                return '## ' + content.replace(/<[^>]+>/g, '').trim() + '\n\n';
+            });
+            md = md.replace(/<h3[^>]*>([\s\S]*?)<\/h3>/gi, (match, content) => {
+                return '### ' + content.replace(/<[^>]+>/g, '').trim() + '\n\n';
+            });
+            
+            // 列表 - 需要特殊处理
+            // 无序列表
+            md = md.replace(/<ul[^>]*>([\s\S]*?)<\/ul>/gi, (match, items) => {
+                let result = '';
+                const itemMatches = items.match(/<li[^>]*>([\s\S]*?)<\/li>/gi);
+                if (itemMatches) {
+                    itemMatches.forEach(item => {
+                        const itemContent = item.replace(/<li[^>]*>/, '').replace(/<\/li>/, '');
+                        result += '- ' + itemContent.replace(/<[^>]+>/g, '').trim() + '\n';
+                    });
+                }
+                return result + '\n';
+            });
+            
+            // 有序列表
+            md = md.replace(/<ol[^>]*>([\s\S]*?)<\/ol>/gi, (match, items) => {
+                let result = '';
+                let index = 1;
+                const itemMatches = items.match(/<li[^>]*>([\s\S]*?)<\/li>/gi);
+                if (itemMatches) {
+                    itemMatches.forEach(item => {
+                        const itemContent = item.replace(/<li[^>]*>/, '').replace(/<\/li>/, '');
+                        result += index + '. ' + itemContent.replace(/<[^>]+>/g, '').trim() + '\n';
+                        index++;
+                    });
+                }
+                return result + '\n';
+            });
+            
+            // 引用块
+            md = md.replace(/<blockquote[^>]*>([\s\S]*?)<\/blockquote>/gi, (match, content) => {
+                const lines = content.replace(/<[^>]+>/g, '').trim().split('\n');
+                return lines.map(line => '> ' + line).join('\n') + '\n\n';
+            });
+            
+            // 剩余的标签
+            md = md.replace(/<[^>]+>/g, '');
+            
+            // 解码 HTML 实体
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = md;
+            md = tempDiv.textContent || tempDiv.innerText;
+            
+            // 清理多余的空行
+            md = md.replace(/\n{3,}/g, '\n\n');
+            md = md.trim();
+            
+            return md;
+        }
+
+        // Markdown 转 HTML（简化版，用于导入）
+        function markdownToHtml(md) {
+            if (!md) return '';
+            
+            let html = md;
+            
+            // 解码可能的 HTML 实体
+            const tempDiv = document.createElement('div');
+            tempDiv.textContent = html;
+            html = tempDiv.innerHTML;
+            
+            // 按行处理
+            const lines = html.split('\n');
+            const result = [];
+            let inList = false;
+            let listType = null;
+            let listItems = [];
+            
+            function flushList() {
+                if (inList && listItems.length > 0) {
+                    const listTag = listType === 'ul' ? 'ul' : 'ol';
+                    result.push(`<${listTag}><li>${listItems.join('</li><li>')}</li></${listTag}>`);
+                    listItems = [];
+                    inList = false;
+                    listType = null;
+                }
+            }
+            
+            lines.forEach((line, index) => {
+                line = line.trimEnd();
+                
+                // 检查是否是列表项结束（空行或非列表行）
+                if (inList && (line.trim() === '' || !line.match(/^[-*]\s|^\d+\.\s/))) {
+                    flushList();
+                }
+                
+                // 空行
+                if (line.trim() === '') {
+                    result.push('');
+                    return;
+                }
+                
+                // 标题
+                if (line.match(/^#\s/)) {
+                    result.push(`<h1>${line.substring(2).trim()}</h1>`);
+                    return;
+                }
+                if (line.match(/^##\s/)) {
+                    result.push(`<h2>${line.substring(3).trim()}</h2>`);
+                    return;
+                }
+                if (line.match(/^###\s/)) {
+                    result.push(`<h3>${line.substring(4).trim()}</h3>`);
+                    return;
+                }
+                
+                // 无序列表
+                if (line.match(/^[-*]\s/)) {
+                    inList = true;
+                    listType = 'ul';
+                    listItems.push(line.substring(2).trim());
+                    return;
+                }
+                
+                // 有序列表
+                if (line.match(/^\d+\.\s/)) {
+                    inList = true;
+                    listType = 'ol';
+                    listItems.push(line.replace(/^\d+\.\s/, '').trim());
+                    return;
+                }
+                
+                // 引用块
+                if (line.match(/^>\s/)) {
+                    result.push(`<blockquote>${line.substring(2).trim()}</blockquote>`);
+                    return;
+                }
+                
+                // 普通段落
+                result.push(`<p>${line}</p>`);
+            });
+            
+            flushList();
+            
+            return result.join('\n');
+        }
+
+        // ==================== 导出功能 ====================
+
+        // 导出单个便签为 Markdown
+        function exportNote(noteId, event) {
+            if (event) event.stopPropagation();
+            
+            const note = state.notes.find(n => n.id === noteId);
+            if (!note) {
+                showToast('便签不存在');
+                return;
+            }
+            
+            const markdown = htmlToMarkdown(note.content);
+            const fullContent = `# ${note.title}\n\n${markdown}`;
+            
+            downloadFile(fullContent, note.title + '.md', 'text/markdown');
+            showToast('已导出: ' + note.title);
+        }
+
+        // 导出全部便签
+        function exportAllNotes() {
+            if (state.notes.length === 0) {
+                showToast('没有可导出的便签');
+                return;
+            }
+            
+            // 按分组合并
+            let content = '# 便签导出\n\n';
+            content += `导出时间: ${new Date().toLocaleString('zh-CN')}\n\n`;
+            content += '---\n\n';
+            
+            state.groups.forEach(group => {
+                const groupNotes = state.notes.filter(n => n.groupId === group.id);
+                if (groupNotes.length === 0) return;
+                
+                content += `## 📁 ${group.name}\n\n`;
+                
+                groupNotes.forEach(note => {
+                    content += `### ${note.title}\n\n`;
+                    const md = htmlToMarkdown(note.content);
+                    if (md) {
+                        content += md + '\n\n';
+                    }
+                    content += '---\n\n';
+                });
+            });
+            
+            downloadFile(content, '便签导出_' + formatDateForFilename() + '.md', 'text/markdown');
+            showToast(`已导出 ${state.notes.length} 个便签`);
+        }
+
+        // 下载文件
+        function downloadFile(content, filename, mimeType) {
+            const blob = new Blob([content], { type: mimeType });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        // 格式化日期用于文件名
+        function formatDateForFilename() {
+            const now = new Date();
+            return now.getFullYear() + 
+                   String(now.getMonth() + 1).padStart(2, '0') + 
+                   String(now.getDate()).padStart(2, '0') + '_' +
+                   String(now.getHours()).padStart(2, '0') +
+                   String(now.getMinutes()).padStart(2, '0');
+        }
+
+        // ==================== 导入功能 ====================
+
+        // 触发导入文件选择
+        function triggerImport() {
+            const input = document.getElementById('import-file');
+            input.click();
+        }
+
+        // 处理导入文件
+        function handleImportFile(file) {
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const content = e.target.result;
+                const filename = file.name.replace(/\.(md|markdown)$/i, '');
+                
+                // 解析 Markdown
+                const html = markdownToHtml(content);
+                
+                // 提取第一行标题（如果有的话）
+                let title = filename;
+                const firstLineMatch = content.match(/^#\s+(.+)$/m);
+                if (firstLineMatch) {
+                    title = firstLineMatch[1].trim();
+                }
+                
+                // 创建便签
+                const targetGroupId = getTargetGroupId();
+                const id = generateId('note');
+                const note = {
+                    id: id,
+                    title: title,
+                    content: html,
+                    updatedAt: Date.now(),
+                    groupId: targetGroupId
+                };
+                
+                state.notes.unshift(note);
+                state.activeNoteId = id;
+                saveToStorage();
+                render();
+                
+                showToast('已导入: ' + title);
+            };
+            reader.readAsText(file);
+        }
+
+        // ==================== 拖拽功能 ====================
+
+        let draggedNoteId = null;
+
+        // 开始拖拽
+        function handleDragStart(event, noteId) {
+            draggedNoteId = noteId;
+            event.dataTransfer.effectAllowed = 'move';
+            event.target.classList.add('dragging');
+        }
+
+        // 拖拽结束
+        function handleDragEnd(event) {
+            draggedNoteId = null;
+            event.target.classList.remove('dragging');
+            
+            // 清除所有分组的 drag-over 样式
+            document.querySelectorAll('.group-header').forEach(el => {
+                el.classList.remove('drag-over');
+            });
+        }
+
+        // 拖拽经过分组
+        function handleDragOver(event, groupId) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            
+            const groupHeader = event.currentTarget;
+            groupHeader.classList.add('drag-over');
+        }
+
+        // 拖拽离开分组
+        function handleDragLeave(event) {
+            const groupHeader = event.currentTarget;
+            groupHeader.classList.remove('drag-over');
+        }
+
+        // 放置到分组
+        function handleDrop(event, groupId) {
+            event.preventDefault();
+            
+            const groupHeader = event.currentTarget;
+            groupHeader.classList.remove('drag-over');
+            
+            if (draggedNoteId) {
+                moveNoteToGroup(draggedNoteId, groupId);
+            }
+        }
+
+        // ==================== 渲染函数 ====================
+
+        // 格式化时间
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            const now = new Date();
+            const diff = now - date;
+            
+            if (diff < 60000) return '刚刚';
+            if (diff < 3600000) return Math.floor(diff / 60000) + '分钟前';
+            if (diff < 86400000) return Math.floor(diff / 3600000) + '小时前';
+            if (diff < 604800000) return Math.floor(diff / 86400000) + '天前';
+            
+            return date.toLocaleDateString('zh-CN', { month: 'short', day: 'numeric' });
+        }
+
+        // HTML 转义
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 渲染便签树
+        function renderNotesTree() {
+            const treeContainer = document.getElementById('notes-tree');
+            if (!treeContainer) return;
+            
+            if (state.notes.length === 0 && state.groups.length <= 1) {
+                treeContainer.innerHTML = `
+                    <div class="empty-tree">
+                        <div class="empty-tree-icon">📝</div>
+                        暂无便签，点击上方 + 新建
+                    </div>
+                `;
+                return;
+            }
+            
+            let html = '';
+            
+            // 遍历所有分组
+            state.groups.forEach(group => {
+                const groupNotes = state.notes.filter(n => n.groupId === group.id);
+                const isCollapsed = group.collapsed;
+                
+                html += `
+                    <div class="group-item" data-group-id="${group.id}">
+                        <div class="group-header" 
+                             data-group-id="${group.id}"
+                             ondragover="handleDragOver(event, '${group.id}')"
+                             ondragleave="handleDragLeave(event)"
+                             ondrop="handleDrop(event, '${group.id}')">
+                            <span class="group-toggle ${isCollapsed ? 'collapsed' : ''}" 
+                                  onclick="toggleGroup('${group.id}')">▼</span>
+                            <span class="group-icon">📁</span>
+                            <span class="group-name">${escapeHtml(group.name)}</span>
+                            <span class="group-actions">
+                                ${!group.isDefault ? `
+                                    <button class="group-action-btn" title="重命名" 
+                                            onclick="startRenameGroup('${group.id}')">✏️</button>
+                                    <button class="group-action-btn delete" title="删除分组" 
+                                            onclick="deleteGroup('${group.id}', event)">🗑️</button>
+                                ` : ''}
+                            </span>
+                        </div>
+                        <div class="group-notes ${isCollapsed ? 'collapsed' : ''}">
+                `;
+                
+                // 渲染该分组下的便签
+                if (groupNotes.length > 0) {
+                    groupNotes.forEach(note => {
+                        html += `
+                            <div class="note-item ${state.activeNoteId === note.id ? 'active' : ''}" 
+                                 data-note-id="${note.id}"
+                                 draggable="true"
+                                 ondragstart="handleDragStart(event, '${note.id}')"
+                                 ondragend="handleDragEnd(event)"
+                                 onclick="selectNote('${note.id}')">
+                                <span class="note-drag-icon">⋮⋮</span>
+                                <div class="note-info">
+                                    <div class="note-title">${escapeHtml(note.title)}</div>
+                                    <div class="note-meta">${formatTime(note.updatedAt)}</div>
+                                </div>
+                                <div class="note-actions">
+                                    <button class="note-action-btn export" title="导出便签" 
+                                            onclick="exportNote('${note.id}', event)">📤</button>
+                                    <button class="note-action-btn" title="重命名" 
+                                            onclick="startRenameNote('${note.id}', event)">✏️</button>
+                                    <button class="note-action-btn delete" title="删除" 
+                                            onclick="deleteNote('${note.id}', event)">🗑️</button>
+                                </div>
+                            </div>
+                        `;
+                    });
+                } else {
+                    html += `
+                        <div style="padding: 8px 12px 8px 30px; color: var(--text-secondary); font-size: 12px;">
+                            暂无便签
+                        </div>
+                    `;
+                }
+                
+                html += `
+                        </div>
+                    </div>
+                `;
+            });
+            
+            treeContainer.innerHTML = html;
+        }
+
+        // 渲染编辑器区域
+        function renderEditor() {
+            const container = document.getElementById('editor-container');
+            if (!container) return;
+            
+            if (!state.activeNoteId || state.notes.length === 0) {
+                // 空状态
+                container.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-state-icon">📄</div>
+                        <div class="empty-state-text">选择一个便签开始编辑，或创建新便签</div>
+                        <button class="empty-state-btn" onclick="createNote()">+ 新建便签</button>
+                    </div>
+                `;
+                return;
+            }
+            
+            const activeNote = state.notes.find(n => n.id === state.activeNoteId);
+            if (!activeNote) {
+                state.activeNoteId = state.notes.length > 0 ? state.notes[0].id : null;
+                render();
+                return;
+            }
+            
+            // 获取分组名
+            const group = state.groups.find(g => g.id === activeNote.groupId);
+            const groupName = group ? group.name : '未分组';
+            
+            // 渲染编辑界面
+            container.innerHTML = `
+                <div class="editor-toolbar">
+                    <button class="toolbar-btn" onclick="exportNote('${activeNote.id}')">
+                        📤 导出此便签
+                    </button>
+                    <span style="color: var(--text-secondary); font-size: 12px; align-self: center; margin-right: auto;">
+                        分组: ${escapeHtml(groupName)}
+                    </span>
+                </div>
+                <div class="editor-header">
+                    <input type="text" id="note-title" placeholder="输入标题..." 
+                           value="${escapeHtml(activeNote.title)}">
+                </div>
+                <div class="editor-content">
+                    <div id="content-editor" contenteditable="true" 
+                         data-placeholder="开始输入内容... 试试输入 # 然后按空格"></div>
+                </div>
+            `;
+            
+            // 设置内容
+            const editor = document.getElementById('content-editor');
+            if (activeNote.content) {
+                editor.innerHTML = activeNote.content;
+            }
+            
+            // 绑定事件
+            bindEditorEvents(editor, activeNote.id);
+            
+            // 绑定标题事件
+            const titleInput = document.getElementById('note-title');
+            if (titleInput) {
+                let titleSaveTimeout;
+                titleInput.addEventListener('input', () => {
+                    if (titleSaveTimeout) clearTimeout(titleSaveTimeout);
+                    titleSaveTimeout = setTimeout(() => {
+                        updateNoteTitle(state.activeNoteId, titleInput.value);
+                    }, 300);
+                });
+            }
+        }
+
+        // 绑定编辑器事件
+        function bindEditorEvents(editor, noteId) {
+            if (!editor) return;
+            
+            let saveTimeout;
+            
+            editor.addEventListener('input', (e) => {
+                checkMarkdownPattern(editor);
+                
+                if (saveTimeout) clearTimeout(saveTimeout);
+                saveTimeout = setTimeout(() => {
+                    updateNoteContent(noteId, editor.innerHTML);
+                }, 500);
+            });
+            
+            editor.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    handleEnterKey(editor, e);
+                } else if (e.key === 'Backspace') {
+                    handleBackspaceKey(editor, e);
+                }
+            });
+        }
+
+        // 主渲染函数
+        function render() {
+            renderNotesTree();
+            renderEditor();
+        }
+
+        // ==================== Markdown 快捷输入实现 ====================
+
+        const markdownPatterns = [
+            { regex: /^#\s/, tag: 'h1', removeChars: 2 },
+            { regex: /^##\s/, tag: 'h2', removeChars: 3 },
+            { regex: /^###\s/, tag: 'h3', removeChars: 4 },
+            { regex: /^[-*]\s/, tag: 'ul', removeChars: 2 },
+            { regex: /^\d+\.\s/, tag: 'ol', removeChars: 3 },
+            { regex: /^>\s/, tag: 'blockquote', removeChars: 2 }
+        ];
+
+        function getCurrentLineText(editor) {
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return { text: '', startOffset: 0 };
+            
+            const range = selection.getRangeAt(0);
+            const textNode = range.startContainer;
+            
+            if (textNode.nodeType !== Node.TEXT_NODE) {
+                return { text: '', startOffset: 0 };
+            }
+            
+            const fullText = textNode.textContent;
+            const cursorOffset = range.startOffset;
+            
+            let lineStart = 0;
+            for (let i = cursorOffset - 1; i >= 0; i--) {
+                if (fullText[i] === '\n') {
+                    lineStart = i + 1;
+                    break;
+                }
+            }
+            
+            let lineEnd = fullText.length;
+            for (let i = cursorOffset; i < fullText.length; i++) {
+                if (fullText[i] === '\n') {
+                    lineEnd = i;
+                    break;
+                }
+            }
+            
+            const lineText = fullText.substring(lineStart, lineEnd);
+            return { 
+                text: lineText, 
+                startOffset: lineStart,
+                endOffset: lineEnd,
+                textNode: textNode,
+                cursorOffset: cursorOffset
+            };
+        }
+
+        function checkMarkdownPattern(editor) {
+            const lineInfo = getCurrentLineText(editor);
+            if (!lineInfo.textNode) return false;
+            
+            const { text, startOffset, textNode, cursorOffset } = lineInfo;
+            
+            for (const pattern of markdownPatterns) {
+                if (pattern.regex.test(text)) {
+                    executeMarkdownTransform(editor, pattern, lineInfo);
+                    return true;
+                }
+            }
+            
+            return false;
+        }
+
+        function executeMarkdownTransform(editor, pattern, lineInfo) {
+            const { textNode, startOffset, cursorOffset, text } = lineInfo;
+            const removeChars = pattern.removeChars;
+            
+            const newText = text.substring(removeChars);
+            const fullText = textNode.textContent;
+            
+            const newCursorOffset = cursorOffset - removeChars;
+            
+            const beforeText = fullText.substring(0, startOffset);
+            const afterText = fullText.substring(startOffset + text.length);
+            textNode.textContent = beforeText + newText + afterText;
+            
+            setTimeout(() => {
+                const selection = window.getSelection();
+                if (!selection.rangeCount) return;
+                
+                const range = document.createRange();
+                
+                let parentElement = textNode.parentElement;
+                
+                if (parentElement.tagName.toLowerCase() === pattern.tag) {
+                    if (textNode.length >= newCursorOffset) {
+                        range.setStart(textNode, Math.min(newCursorOffset, textNode.length));
+                        range.setEnd(textNode, Math.min(newCursorOffset, textNode.length));
+                        selection.removeAllRanges();
+                        selection.addRange(range);
+                    }
+                    return;
+                }
+                
+                while (parentElement && parentElement !== editor) {
+                    if (parentElement.parentElement === editor || 
+                        ['p', 'div', 'li', 'h1', 'h2', 'h3', 'blockquote'].includes(parentElement.tagName.toLowerCase())) {
+                        break;
+                    }
+                    parentElement = parentElement.parentElement;
+                }
+                
+                if (!parentElement || parentElement === editor) {
+                    return;
+                }
+                
+                if (pattern.tag === 'ul' || pattern.tag === 'ol') {
+                    const list = document.createElement(pattern.tag);
+                    const li = document.createElement('li');
+                    
+                    li.innerHTML = parentElement.innerHTML;
+                    list.appendChild(li);
+                    
+                    parentElement.replaceWith(list);
+                    
+                    const firstTextNode = findFirstTextNode(li);
+                    if (firstTextNode) {
+                        range.setStart(firstTextNode, Math.min(newCursorOffset, firstTextNode.length));
+                        range.setEnd(firstTextNode, Math.min(newCursorOffset, firstTextNode.length));
+                        selection.removeAllRanges();
+                        selection.addRange(range);
+                    }
+                } else if (pattern.tag === 'blockquote') {
+                    const blockquote = document.createElement('blockquote');
+                    blockquote.innerHTML = parentElement.innerHTML;
+                    parentElement.replaceWith(blockquote);
+                    
+                    const firstTextNode = findFirstTextNode(blockquote);
+                    if (firstTextNode) {
+                        range.setStart(firstTextNode, Math.min(newCursorOffset, firstTextNode.length));
+                        range.setEnd(firstTextNode, Math.min(newCursorOffset, firstTextNode.length));
+                        selection.removeAllRanges();
+                        selection.addRange(range);
+                    }
+                } else {
+                    const heading = document.createElement(pattern.tag);
+                    heading.innerHTML = parentElement.innerHTML;
+                    parentElement.replaceWith(heading);
+                    
+                    const firstTextNode = findFirstTextNode(heading);
+                    if (firstTextNode) {
+                        range.setStart(firstTextNode, Math.min(newCursorOffset, firstTextNode.length));
+                        range.setEnd(firstTextNode, Math.min(newCursorOffset, firstTextNode.length));
+                        selection.removeAllRanges();
+                        selection.addRange(range);
+                    }
+                }
+            }, 10);
+        }
+
+        function findFirstTextNode(element) {
+            if (element.nodeType === Node.TEXT_NODE) {
+                return element;
+            }
+            for (const child of element.childNodes) {
+                const found = findFirstTextNode(child);
+                if (found) return found;
+            }
+            return null;
+        }
+
+        function handleEnterKey(editor, event) {
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+            
+            const range = selection.getRangeAt(0);
+            let currentElement = range.commonAncestorContainer;
+            
+            if (currentElement.nodeType === Node.TEXT_NODE) {
+                currentElement = currentElement.parentElement;
+            }
+            
+            const li = currentElement.closest('li');
+            if (li) {
+                const liText = li.textContent.trim();
+                
+                if (liText === '') {
+                    event.preventDefault();
+                    
+                    const ul = li.parentElement;
+                    const listTag = ul.tagName.toLowerCase();
+                    
+                    const p = document.createElement('p');
+                    p.innerHTML = '<br>';
+                    
+                    if (ul.children.length === 1) {
+                        ul.replaceWith(p);
+                    } else {
+                        li.remove();
+                        ul.after(p);
+                    }
+                    
+                    const newRange = document.createRange();
+                    newRange.setStart(p, 0);
+                    newRange.setEnd(p, 0);
+                    selection.removeAllRanges();
+                    selection.addRange(newRange);
+                }
+            }
+        }
+
+        function handleBackspaceKey(editor, event) {
+            const selection = window.getSelection();
+            if (!selection.rangeCount) return;
+            
+            const range = selection.getRangeAt(0);
+            
+            if (range.startOffset !== 0) return;
+            
+            let currentElement = range.commonAncestorContainer;
+            
+            if (currentElement.nodeType === Node.TEXT_NODE) {
+                currentElement = currentElement.parentElement;
+            }
+            
+            const blockTags = ['h1', 'h2', 'h3', 'blockquote', 'li'];
+            const specialBlock = blockTags.find(tag => 
+                currentElement.tagName && currentElement.tagName.toLowerCase() === tag
+            );
+            
+            if (specialBlock) {
+                const blockText = currentElement.textContent.trim();
+                
+                if (blockText === '' || currentElement.innerHTML === '<br>') {
+                    event.preventDefault();
+                    
+                    if (specialBlock === 'li') {
+                        return;
+                    }
+                    
+                    const p = document.createElement('p');
+                    p.innerHTML = '<br>';
+                    currentElement.replaceWith(p);
+                    
+                    const newRange = document.createRange();
+                    newRange.setStart(p, 0);
+                    newRange.setEnd(p, 0);
+                    selection.removeAllRanges();
+                    selection.addRange(newRange);
+                }
+            }
+        }
+
+        // ==================== 初始化 ====================
+
+        function init() {
+            loadFromStorage();
+            
+            // 如果没有任何便签，创建一个默认便签
+            if (state.notes.length === 0) {
+                const firstNote = createNote(DEFAULT_GROUP_ID);
+                firstNote.title = '欢迎使用便签编辑器';
+                firstNote.content = '<h1>欢迎使用 🎉</h1><p>这是一个类似 Notion 的富文本便签编辑器，支持 Markdown 快捷输入。</p><h2>试试这些快捷键：</h2><ul><li>输入 <code># </code> 然后按空格 → 大标题</li><li>输入 <code>## </code> → 二级标题</li><li>输入 <code>- </code> 或 <code>* </code> → 无序列表</li><li>输入 <code>1. </code> → 有序列表</li><li>输入 <code>&gt; </code> → 引用块</li></ul><h2>新增功能：</h2><ul><li>📁 便签分组 - 可新建、重命名、删除分组</li><li>📤 导出 - 单个或全部便签导出为 .md 文件</li><li>📥 导入 - 从本地导入 .md 文件</li><li>🖱️ 拖拽 - 拖拽便签到不同分组</li></ul><blockquote>提示：所有内容会自动保存到浏览器本地存储，刷新不丢失！</blockquote>';
+                firstNote.updatedAt = Date.now();
+                saveToStorage();
+            }
+            
+            if (!state.activeNoteId && state.notes.length > 0) {
+                state.activeNoteId = state.notes[0].id;
+            }
+            
+            // 绑定按钮事件
+            const newNoteBtn = document.getElementById('new-note-btn');
+            if (newNoteBtn) {
+                newNoteBtn.addEventListener('click', () => createNote());
+            }
+            
+            const newGroupBtn = document.getElementById('new-group-btn');
+            if (newGroupBtn) {
+                newGroupBtn.addEventListener('click', createGroup);
+            }
+            
+            const exportAllBtn = document.getElementById('export-all-btn');
+            if (exportAllBtn) {
+                exportAllBtn.addEventListener('click', exportAllNotes);
+            }
+            
+            const importBtn = document.getElementById('import-btn');
+            if (importBtn) {
+                importBtn.addEventListener('click', triggerImport);
+            }
+            
+            const importFile = document.getElementById('import-file');
+            if (importFile) {
+                importFile.addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (file) {
+                        handleImportFile(file);
+                    }
+                    e.target.value = '';
+                });
+            }
+            
+            render();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', init);
+        } else {
+            init();
+        }
+    </script>
+</body>
+</html>
